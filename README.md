@@ -74,7 +74,7 @@ set :git_shallow_clone_depth, 5
 
 ## How It Works
 
-1. **`git_rsync:update_local_cache`** — On each release host, clones the repo (shallow) if no working copy exists, then fetches the target branch and resets to `FETCH_HEAD`.
+1. **`git_rsync:update_local_cache`** — On each release host, clones the repo (shallow) if no working copy exists, then fetches the target branch and resets to `FETCH_HEAD`. If the remote branch tip (`git ls-remote`) already matches the working copy's `HEAD`, the fetch is skipped (the working copy is still reset with `git reset --hard HEAD`).
 2. **`git_rsync:create_release`** — Moves the oldest existing release directory to `release_path` (so rsync starts from a similar baseline), then rsyncs the working copy into `release_path`.
 3. **`git_rsync:set_current_revision`** — Captures `git rev-parse HEAD` from the working copy and sets `:current_revision`.
 

@@ -62,9 +62,22 @@ class Capistrano::SCM
             end
 
             within checkout_to do
-              # Specify --depth when fetching to prevent history from becoming too deep
-              execute :git, :fetch, '--depth', depth, '--quiet', 'origin', branch
-              execute :git, :reset, '--hard', 'FETCH_HEAD'
+              # If the remote branch tip is already checked out, skip fetching.
+              # A shallow `git fetch --depth` for a tip the cache already has can
+              # turn into a long negotiation (a dozen or more HTTP requests in a
+              # burst), which AWS CodeCommit rejects with HTTP 429.
+              remote_head = capture(:git, 'ls-remote', 'origin', "refs/heads/#{branch}",
+                                    raise_on_non_zero_exit: false).split.first
+              local_head = capture(:git, 'rev-parse', 'HEAD', raise_on_non_zero_exit: false).strip
+
+              if remote_head && remote_head == local_head
+                info "#{branch} is already at #{local_head} in #{checkout_to}; skipping git fetch."
+                execute :git, :reset, '--hard', 'HEAD'
+              else
+                # Specify --depth when fetching to prevent history from becoming too deep
+                execute :git, :fetch, '--depth', depth, '--quiet', 'origin', branch
+                execute :git, :reset, '--hard', 'FETCH_HEAD'
+              end
             end
           end
         end
