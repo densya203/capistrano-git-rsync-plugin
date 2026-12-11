@@ -2,6 +2,18 @@ require 'capistrano/scm/plugin'
 
 class Capistrano::SCM
   class GitRsync < ::Capistrano::SCM::Plugin
+    # Picks the release directory to move to the new release path, or nil to start from scratch.
+    #
+    # Never the one `current` points at: moving it leaves `current` dangling until
+    # deploy:symlink:release, so the running app loses its files. A release newer than
+    # `current` was left by a failed deploy and is not part of the rollback history, so it
+    # goes first; otherwise the oldest release, which deploy:cleanup would remove anyway.
+    def self.release_to_recycle(releases, current_release)
+      candidates = releases.sort - [current_release]
+      leftovers = current_release ? candidates.select { |release| release > current_release } : []
+      leftovers.first || candidates.first
+    end
+
     def set_defaults
       # command-line options for rsync
       # Without -t option (timestamp)
@@ -26,15 +38,15 @@ class Capistrano::SCM
           on release_roles :all do
             checkout_to = fetch(:git_checkout_to)
 
-            # Select oldest release number
-            can_be_discarded_release_number = capture(:ls, releases_path).split.sort.first
+            releases = capture(:ls, releases_path).split
+            current_release = (File.basename(capture(:readlink, current_path).strip) if test("[ -L #{current_path} ]"))
 
-            if can_be_discarded_release_number
-              discarding_release_path = releases_path.join(can_be_discarded_release_number)
+            # Start from an existing release directory rather than an empty one,
+            # so rsync only has to copy what changed.
+            recycled_release = Capistrano::SCM::GitRsync.release_to_recycle(releases, current_release)
 
-              # Set oldest release to this time release target.
-              # Better than starting from empty directory, In many cases.
-              execute :mv, discarding_release_path, release_path
+            if recycled_release
+              execute :mv, releases_path.join(recycled_release), release_path
             end
 
             # Without -t option (timestamp)

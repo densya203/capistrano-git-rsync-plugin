@@ -7,7 +7,7 @@ A Capistrano 3.7+ plugin that deploys by running `git fetch` on the release host
 `Capistrano::SCM::Git#archive_to_release_path` re-archives the entire repository on every deploy, which is slow for large repos (many files, large assets, etc.). This plugin avoids that by:
 
 1. Keeping a local Git working copy (`:git_checkout_to`) on each release host and running `git fetch` + `git reset --hard` on it.
-2. Reusing the **oldest existing release directory** as the base for the new release before rsyncing. This minimises the rsync diff and makes deploys faster when only a few files change.
+2. Reusing an **existing release directory** as the base for the new release before rsyncing: one left behind by a failed deploy if there is one, otherwise the oldest. The release `current` points at is never moved. This minimises the rsync diff and makes deploys faster when only a few files change.
 3. Using a **shallow clone** (`:git_shallow_clone_depth`, default `1`) to keep the on-host clone small and fast.
 
 The fewer files that changed between the oldest kept release and the new release, the faster the deploy. Setting `:keep_releases` to `2` (the minimum) gives the best performance.
@@ -75,7 +75,7 @@ set :git_shallow_clone_depth, 5
 ## How It Works
 
 1. **`git_rsync:update_local_cache`** — On each release host, clones the repo (shallow) if no working copy exists, then fetches the target branch and resets to `FETCH_HEAD`. If the remote branch tip (`git ls-remote`) already matches the working copy's `HEAD`, the fetch is skipped (the working copy is still reset with `git reset --hard HEAD`).
-2. **`git_rsync:create_release`** — Moves the oldest existing release directory to `release_path` (so rsync starts from a similar baseline), then rsyncs the working copy into `release_path`.
+2. **`git_rsync:create_release`** — Moves an existing release directory to `release_path` (so rsync starts from a similar baseline), then rsyncs the working copy into `release_path`. It picks a release newer than `current` (left behind by a failed deploy) first, then the oldest release. It never picks the release `current` points at; if that is the only one, rsync starts from an empty directory.
 3. **`git_rsync:set_current_revision`** — Captures `git rev-parse HEAD` from the working copy and sets `:current_revision`.
 
 ## Contributing
